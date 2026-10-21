@@ -212,5 +212,43 @@ $t->ok(is_array($sfFresh),            'Single-file: Insert after Truncate succee
 $t->eq('1', (string)$sfFresh['id'],   'Single-file: autoincrement restarts at 1 after Truncate');
 $t->eq(1, $sfTable->GetNumRecords(),  'Single-file: record count = 1 after Truncate + insert');
 
+// ── DELETE ONLY THE FOLDER OF THE RECORD ─────────────────────────────────────
+// A primary key like "." or "./" points to the folder of the table itself:
+// DelRecord must not remove it with the files of all the other records.
+
+$t->section('DELETE: ONLY THE FOLDER OF THE RECORD');
+
+createxmltable($db, 'folders', [
+    ['name' => 'name', 'primarykey' => '1', 'type' => 'varchar'],
+    ['name' => 'doc',  'primarykey' => '0', 'type' => 'file'],
+], $tmpdir);
+$fdTable = xmetadb_table($db, 'folders', $tmpdir);
+$fdTable->SetFile('doc', "$srcDir/report.pdf", 'report.pdf');
+$fdAlice = $fdTable->InsertRecord(['name' => 'alice', 'doc' => 'report.pdf']);
+$fdTable->SetFile('doc', "$srcDir/report.pdf", 'report.pdf');
+$fdBob = $fdTable->InsertRecord(['name' => 'bob', 'doc' => 'report.pdf']);
+$fdAliceDoc = $fdTable->getFilePath($fdAlice, 'doc');
+$fdBobDoc = $fdTable->getFilePath($fdBob, 'doc');
+$t->ok(file_exists($fdAliceDoc) && file_exists($fdBobDoc), 'Files of alice and bob exist');
+
+foreach (['.', './', './.'] as $pk) {
+    $fdTable->InsertRecord(['name' => $pk]);
+    $fdTable->DelRecord($pk);
+    $t->ok(file_exists($fdAliceDoc) && file_exists($fdBobDoc), "DelRecord('$pk') keeps the files of the other records");
+}
+
+mkdir("$tmpdir/outside");
+file_put_contents("$tmpdir/outside/keep.txt", "keep");
+if (@symlink("$tmpdir/outside", "$tmpdir/$db/folders/link")) {
+    $fdTable->InsertRecord(['name' => 'link']);
+    $fdTable->DelRecord('link');
+    $t->ok(file_exists("$tmpdir/outside/keep.txt"), 'DelRecord does not follow a record folder linked outside the table');
+    @unlink("$tmpdir/$db/folders/link");
+}
+
+$fdTable->DelRecord('bob');
+$t->notOk(file_exists($fdBobDoc), "DelRecord('bob') removes the files of bob");
+$t->ok(file_exists($fdAliceDoc), "DelRecord('bob') keeps the files of alice");
+
 xmetadb_remove_dir_rec($tmpdir);
 exit($t->summary('File/Image Fields') ? 0 : 1);
