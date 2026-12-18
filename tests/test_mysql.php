@@ -149,9 +149,27 @@ $filtered = $table->GetRecords("name LIKE 'Fresh'");
 $t->cnt(1, $filtered, 'GetRecords(raw WHERE string) works for mysql driver');
 $t->eq('Fresh', $filtered[0]['name'], 'Correct record returned via raw WHERE');
 
+// ── xmlphp records copied when the table is created ──────────────────────────
+$t->section('MIGRATION FROM XMLPHP');
+
+// An empty int must become NULL: strict MySQL refuses '' in an INT column
+createxmltable($db, 'legacy', $fields, $tmpdir);
+$legacy = xmetadb_table($db, 'legacy', $tmpdir);
+$legacy->InsertRecord(['id' => '1', 'name' => 'Old', 'email' => 'old@test.com', 'age' => '']);
+$legacy->InsertRecord(['id' => '2', 'name' => 'Older', 'email' => 'older@test.com', 'age' => '80']);
+$legacysql = $sqltable . '_legacy';
+$desc = file_get_contents("$tmpdir/$db/legacy.php");
+$extra = "\t<driver>mysql</driver>\n\t<host>localhost</host>\n\t<user>root</user>\n\t<password></password>\n\t<database>xmetadb</database>\n\t<sqltable>$legacysql</sqltable>\n";
+file_put_contents("$tmpdir/$db/legacy.php", str_replace("</tables>", $extra . "</tables>", $desc));
+$migrated = new XMETATable($db, 'legacy', $tmpdir);
+$t->eq(2, (int)$migrated->GetNumRecords(), 'Both xmlphp records copied into MySQL');
+$old = $migrated->GetRecordByPrimaryKey('1');
+$t->eq('', is_array($old) ? $old['age'] : 'missing', 'Empty int copied as NULL');
+
 // ── Teardown ──────────────────────────────────────────────────────────────────
-// Drop the MySQL test table
+// Drop the MySQL test tables
 $table->driverclass->dbQuery("DROP TABLE IF EXISTS `{$sqltable}`");
+$table->driverclass->dbQuery("DROP TABLE IF EXISTS `{$legacysql}`");
 xmetadb_remove_dir_rec($tmpdir);
 
 exit($t->summary('XMETATable_mysql') ? 0 : 1);
