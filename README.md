@@ -1,11 +1,11 @@
 # xmetadb
 
-A lightweight, file-based database abstraction layer for PHP. Store data as XML files with no server setup required, or switch to MySQL, SQLite3, SQL Server, CSV, or serialize backends by changing a single line in the table descriptor.
+A lightweight, file-based database abstraction layer for PHP. Store data as XML files with no server setup required, or switch to MySQL, PostgreSQL, SQLite3, SQL Server, CSV, or serialize backends by changing a single line in the table descriptor.
 
 ## Features
 
 - **Zero-configuration default**: data stored as `.php`-wrapped XML files, directly in the filesystem
-- **Multiple drivers**: `xmlphp` (default), `mysql`, `sqlite3`, `sqlserver`, `csv`, `serialize`
+- **Multiple drivers**: `xmlphp` (default), `mysql`, `pgsql`, `sqlite3`, `sqlserver`, `csv`, `serialize`
 - **SQL-like query interface** via `XMETADatabase`
 - **File upload / image handling** with automatic thumbnail generation (GD)
 - **In-memory caching** with automatic invalidation on file change
@@ -18,6 +18,7 @@ A lightweight, file-based database abstraction layer for PHP. Store data as XML 
 | `xmlphp` (default) | PHP 7.2+ only |
 | `sqlite3` | PHP `sqlite3` extension |
 | `mysql` | PHP `mysqli` extension + MySQL/MariaDB server |
+| `pgsql` | PHP `pdo_pgsql` extension + PostgreSQL 10 or later |
 | `sqlserver` | PHP `sqlsrv` extension + SQL Server |
 | `csv` | PHP 7.2+ only |
 | `serialize` | PHP 7.2+ only |
@@ -124,6 +125,9 @@ $page = $tbl->GetRecords(false, 1, 10, 'name');          // first 10, order by n
 $page = $tbl->GetRecords(false, 1, 10, 'name', true);    // first 10, order by name DESC
 ```
 
+The file drivers (`xmlphp`, `csv`, `serialize`) count `$min` from 1. The SQL drivers read it as
+the offset of `LIMIT $min,$length`, from 0: `GetRecords(false, 0, 10)` gives the first 10.
+
 ### Field definition
 
 ```php
@@ -172,11 +176,45 @@ createxmltable('myapp', 'tasks', $fields, $db_path, [
     'database'  => 'myapp',
 ]);
 
+// PostgreSQL
+createxmltable('myapp', 'tasks', $fields, $db_path, [
+    'driver'    => 'pgsql',
+    'host'      => 'localhost',   // or the folder of the socket: /var/run/postgresql
+    'port'      => '5432',
+    'user'      => 'myapp',
+    'password'  => 'secret',
+    'database'  => 'myapp',
+]);
+
 // SQLite3 (file auto-created at $db_path/myapp.sqlite3)
 createxmltable('myapp', 'tasks', $fields, $db_path, ['driver' => 'sqlite3']);
 ```
 
 No code changes needed elsewhere — `xmetadb_table()` reads the driver from the descriptor automatically.
+
+The connection can also come from the `$params` of `xmetadb_table()`: `xmetadb_mysqlhost`,
+`xmetadb_mysqldatabase`, `xmetadb_mysqlusername`, `xmetadb_mysqlpassword` for MySQL,
+`xmetadb_pgsqlhost`, `xmetadb_pgsqlport`, `xmetadb_pgsqldatabase`, `xmetadb_pgsqlusername`,
+`xmetadb_pgsqlpassword` for PostgreSQL. They replace the descriptor when host, database and
+username are set.
+
+When a MySQL or PostgreSQL table does not exist it is created from the descriptor, and the
+records of its `xmlphp` data folder are copied into it. Fields added to the descriptor later
+become new columns; existing columns are never changed.
+
+### PostgreSQL notes
+
+- Values are sent as parameters of prepared statements. A database that does not exist is
+  created when the user may (the user must be able to connect to the `postgres` database).
+- Strings are `NOT NULL DEFAULT ''`; numbers, dates and `text` are nullable, and an empty value
+  is written as NULL. An `int` autoincrement field is an identity column; `InsertRecord()`
+  returns the saved record with its id. `xmetadb_timezone` in `$params` sets the time zone of
+  the connection.
+- Filters compare with `LIKE` (case sensitive; numbers and dates are compared as text).
+- A SQL string passed to `GetRecords()`, `GetNumRecords()` or `driverclass->dbQuery()` is
+  written for MySQL and rewritten by `xmetadb_pgsql_translate()`: backquotes, MySQL strings,
+  `LIMIT a,b`, `WHERE 1`, `CAST(x AS DECIMAL)`, `LIKE` on numbers and NULL ordering. Functions
+  are not rewritten. Never build such a string with values from the request.
 
 ## Directory structure
 
@@ -188,6 +226,8 @@ xmetadb/
     XMETAField.php         ← field descriptor
     XMETATable_xmlphp.php  ← driver: XML files (default)
     XMETATable_mysql.php   ← driver: MySQL / MariaDB
+    XMETATable_pgsql.php   ← driver: PostgreSQL
+    xmetadb_pgsql_dialect.php ← MySQL SQL rewritten for PostgreSQL
     XMETATable_sqlite3.php ← driver: SQLite3
     XMETATable_sqlserver.php ← driver: SQL Server
     XMETATable_csv.php     ← driver: CSV files
@@ -250,6 +290,18 @@ tasks/
 ```
 
 All files start with `<?php exit(0);?>` to prevent direct web access.
+
+## Tests
+
+```bash
+php tests/run_all.php
+```
+
+The MySQL suite uses `localhost`, user `root` without password, database `xmetadb`. The
+PostgreSQL suite reads `XMETADB_PGSQL_HOST`, `XMETADB_PGSQL_PORT`, `XMETADB_PGSQL_USER` and
+`XMETADB_PGSQL_PASSWORD` (default `localhost`, `5432`, `postgres`, no password); it creates a
+database `xmetadb_test_<random>` and drops it at the end. A suite whose server is not reachable
+is skipped.
 
 ## License
 

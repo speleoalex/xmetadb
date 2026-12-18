@@ -41,6 +41,71 @@ if (!function_exists('FN_Copy')) {
     /** Copy a file. Used by gestfiles() for file/image type fields. */
     function FN_Copy($src, $dst) { return copy($src, $dst); }
 }
+/**
+ * SQL column type of a field descriptor, with the MySQL names (the pgsql driver
+ * maps them with xmetadb_pgsql_type()).
+ *
+ * "type" is the SQL type; "size" is the length of varchar/char and the
+ * precision of decimal ("9,2"). Any other value of "type" (image, file,
+ * string, select, ...) is VARCHAR(255).
+ *
+ * @param array|object $field
+ * @return array ['sql' => column type, 'string' => text column (needs a
+ *               charset), 'nullable' => created as NULL DEFAULT NULL,
+ *               'integer' => integer column]
+ */
+function xmetadb_sql_column_type($field)
+{
+    if (is_object($field))
+        $field = get_object_vars($field);
+    $type = isset($field['type']) ? strtolower(trim($field['type'])) : "";
+    $size = isset($field['size']) ? trim($field['size']) : "";
+    $ret = array('sql' => "VARCHAR(255)", 'string' => true, 'nullable' => false, 'integer' => false);
+    switch ($type)
+    {
+        case "text":
+        case "html":
+            $ret['sql'] = "TEXT";
+            $ret['nullable'] = true;
+            break;
+        case "mediumtext":
+        case "longtext":
+            $ret['sql'] = strtoupper($type);
+            $ret['nullable'] = true;
+            break;
+        case "json":
+            $ret = array('sql' => "JSON", 'string' => false, 'nullable' => true, 'integer' => false);
+            break;
+        case "date":
+        case "datetime":
+        case "time":
+            $ret = array('sql' => strtoupper($type), 'string' => false, 'nullable' => true, 'integer' => false);
+            break;
+        case "int":
+        case "number":
+        case "tinyint":
+        case "smallint":
+        case "bigint":
+            $ret = array('sql' => ($type == "number" ? "INT" : strtoupper($type)), 'string' => false, 'nullable' => true, 'integer' => true);
+            break;
+        case "float":
+        case "double":
+            $ret = array('sql' => strtoupper($type), 'string' => false, 'nullable' => true, 'integer' => false);
+            break;
+        case "decimal":
+            $ret = array('sql' => "DECIMAL(" . (preg_match('/^\d+(,\d+)?$/', $size) ? $size : "10,2") . ")", 'string' => false, 'nullable' => true, 'integer' => false);
+            break;
+        case "char":
+        case "varchar":
+            $len = ctype_digit($size) && $size > 0 ? intval($size) : ($type == "char" ? 1 : 255);
+            if ($type == "char" && $len > 255)
+                $len = 255;
+            $ret['sql'] = strtoupper($type) . "($len)";
+            break;
+    }
+    return $ret;
+}
+
 // TODO: the primary key must always be the first field in the descriptor
 define("_MAX_FILE_ACCESS_ATTEMPTS", "1000");
 define("_MAX_FILES_PER_FOLDER", "10000");

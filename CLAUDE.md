@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Purpose
 
-**xmetadb** is a lightweight PHP database abstraction library. Its default backend stores records as XML-wrapped PHP files on the filesystem — no database server required. Drivers exist for MySQL/MariaDB, SQLite3, SQL Server, CSV, and PHP serialization. Switching backends requires changing one line in the table descriptor.
+**xmetadb** is a lightweight PHP database abstraction library. Its default backend stores records as XML-wrapped PHP files on the filesystem — no database server required. Drivers exist for MySQL/MariaDB, PostgreSQL, SQLite3, SQL Server, CSV, and PHP serialization. Switching backends requires changing one line in the table descriptor.
 
 ## Running the Example
 
@@ -36,6 +36,8 @@ require_once 'xmetadb/xmetadb_core.php';
 | `xmetadb/XMETADatabase.php` | SQL-like query interface — parses SELECT/INSERT/UPDATE/DELETE and delegates to `XMETATable` |
 | `xmetadb/XMETATable_xmlphp.php` | Default driver (filesystem XML) |
 | `xmetadb/XMETATable_mysql.php` | MySQL/MariaDB driver (`mysqli`) |
+| `xmetadb/XMETATable_pgsql.php` | PostgreSQL driver (`pdo_pgsql`) |
+| `xmetadb/xmetadb_pgsql_dialect.php` | Rewrites SQL written for MySQL into PostgreSQL (`xmetadb_pgsql_translate()`) |
 | `xmetadb/XMETATable_sqlite3.php` | SQLite3 driver |
 | `xmetadb/XMETATable_sqlserver.php` | SQL Server driver (`sqlsrv`) |
 | `xmetadb/XMETATable_csv.php` | CSV driver |

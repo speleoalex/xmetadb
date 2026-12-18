@@ -11,7 +11,8 @@ $suites = [
     'test_csv.php',
     'test_serialize.php',
     'test_database.php',
-    'test_mysql.php',   // last: requires a live MySQL server; may be SKIPped
+    'test_mysql.php',   // requires a live MySQL server; may be SKIPped
+    'test_pgsql.php',   // requires a live PostgreSQL server; may be SKIPped
 ];
 
 $totalPassed = 0;
